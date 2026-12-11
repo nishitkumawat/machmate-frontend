@@ -7,6 +7,13 @@ const api = axios.create({ baseURL: import.meta.env.VITE_API_HOST || "", withCre
 const asset = (name) => `/assets/${name}`;
 const problem = (err) => err.response?.data?.error || err.response?.data?.message || "Something went wrong. Please try again.";
 const money = (v) => `₹${Number(v || 0).toLocaleString("en-IN")}`;
+const planCatalog = [
+  {id:"basic",name:"Basic",features:["10 quotations upload per month","Standard listing in search results","Basic customer support"]},
+  {id:"pro",name:"Pro",recommended:true,features:["100 quotations upload per month","Priority visibility in search","Faster response times","Dedicated customer support"]},
+  {id:"premium",name:"Premium",features:["Unlimited quotations upload","Highlighted quotations","Top priority in search results","24/7 premium support","Early access to new features"]},
+];
+const billingPeriods = [{id:"1_month",label:"1 Month",months:1},{id:"3_months",label:"3 Months",months:3},{id:"6_months",label:"6 Months",months:6},{id:"12_months",label:"12 Months",months:12}];
+const planPrices = {basic:{"1_month":49900,"3_months":142000,"6_months":264000,"12_months":479000},pro:{"1_month":149900,"3_months":427000,"6_months":790000,"12_months":1439000},premium:{"1_month":349900,"3_months":995000,"6_months":1848000,"12_months":3359000}};
 
 function Brand({ dark = false }) { return <Link className={`brand ${dark ? "brand-dark" : ""}`} to="/"><img src={asset("logo-dark.png")} /><span>machmate<span className="brand-dot">.</span></span></Link>; }
 
@@ -22,9 +29,10 @@ function App() {
   }, []);
   useEffect(() => { refresh(); }, [refresh]);
   const signOut = async () => { await api.post("/auth/logout/").catch(() => {}); setUser(null); navigate("/",{replace:true}); };
-  if (loading) return <div className="loading"><div className="spinner"/><span>Getting your workspace ready</span></div>;
+  if (loading) return <div className="loading" aria-busy="true"><Settings className="loading-gear" size={60}/><span>Getting Your Site Ready...</span></div>;
   return <Routes>
     <Route path="/" element={user ? <Navigate to={user.role === "maker" ? "/maker-dashboard" : "/dashboard"} replace/> : <Home user={user}/>}/>
+    <Route path="/home" element={<Home user={user}/>}/>
     <Route path="/login" element={<AuthPage mode="login" user={user} refresh={refresh}/>}/>
     <Route path="/signup" element={<AuthPage mode="signup" user={user} refresh={refresh}/>}/>
     <Route path="/forgot-password" element={<AuthPage mode="forgot" user={user} refresh={refresh}/>}/>
@@ -48,9 +56,11 @@ function App() {
     <Route path="/makerprofile" element={<Navigate to={user?.role === "maker" ? "/maker-dashboard/company" : user ? "/dashboard/profile" : "/login"} replace/>}/>
     <Route path="/subscription" element={user?.role === "maker" ? <Workspace user={user} refresh={refresh} signOut={signOut} initialTab="Plans"/> : <Navigate to={user ? "/dashboard" : "/login"} replace/>}/>
     <Route path="/terms" element={<InfoPage title="Terms and conditions"/>}/><Route path="/privacy" element={<InfoPage title="Privacy policy"/>}/><Route path="/shipping" element={<InfoPage title="Shipping policy"/>}/><Route path="/cancellation" element={<InfoPage title="Cancellation and refunds"/>}/><Route path="/contact" element={<InfoPage title="Contact MachMate"/>}/>
-    <Route path="*" element={<Home user={user}/>}/>
+    <Route path="*" element={<NotFound user={user}/>}/>
   </Routes>;
 }
+
+function NotFound() { const location=useLocation(); return <main className="error-page"><div className="error-page-card"><span className="error-code">404 <i>·</i> PAGE NOT FOUND</span><div className="error-art" aria-hidden="true"><span>4</span><Settings size={74}/><span>4</span></div><h1>We couldn’t find that page.</h1><p>The link may be outdated, or the address may have a typo.</p><small className="error-path">Requested page: {location.pathname}</small><Link className="button button-primary" to="/home"><ArrowLeft size={17}/> Go to home</Link></div></main>; }
 
 function PublicHeader({ user }) { return <header className="public-header wrap"><Brand dark/><nav><a href="#how">How it works</a><a href="#capabilities">Capabilities</a><a href="#about">About</a></nav><div className="header-actions">{user ? <Link className="button button-primary" to={user.role === "maker" ? "/maker-dashboard" : "/dashboard"}>Open workspace <ArrowRight size={16}/></Link> : <><Link className="login-link" to="/login">Log in</Link><Link className="button button-primary" to="/signup">Get started <ArrowRight size={16}/></Link></>}</div></header>; }
 

@@ -1326,27 +1326,30 @@ function Workspace({ user, refresh, signOut, initialTab }) {
   const load = useCallback(async () => {
     if (!role) return;
     setBusy(true);
-    try {
-      if (role === "buyer") {
-        const [p, q] = await Promise.all([
-          api.get("/buyer/projects/"),
-          api.get("/buyer/orders/completed/"),
-        ]);
-        setProjects(p.data);
-        setQuotes(q.data);
+    const endpoints = role === "buyer"
+      ? ["/buyer/projects/", "/buyer/orders/completed/"]
+      : ["/maker/projects/open/", "/maker/quotations/"];
+    const results = await Promise.allSettled(endpoints.map((url) => api.get(url)));
+    const failures = [];
+    results.forEach((result, index) => {
+      if (result.status === "fulfilled" && Array.isArray(result.value.data)) {
+        if (index === 0) setProjects(result.value.data);
+        else setQuotes(result.value.data);
       } else {
-        const [p, q] = await Promise.all([
-          api.get("/maker/projects/open/"),
-          api.get("/maker/quotations/"),
-        ]);
-        setProjects(p.data);
-        setQuotes(q.data);
+        if (index === 0) setProjects([]);
+        else setQuotes([]);
+        failures.push(result.status === "rejected" ? problem(result.reason) : "Unexpected response from the server.");
       }
-    } catch (e) {
-      setToast(problem(e));
-    } finally {
-      setBusy(false);
+    });
+    if (failures.length) {
+      setToast(failures.length === results.length
+        ? failures[0]
+        : "Some workspace information could not be loaded. You can still use the sections that are available.");
     }
+    else {
+      setToast("");
+    }
+    setBusy(false);
   }, [role]);
   useEffect(() => {
     load();

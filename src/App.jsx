@@ -1692,6 +1692,7 @@ function WorkspaceContent({
         )}
         quotationId={quotationId}
         setToast={setToast}
+        load={load}
       />
     );
   if (tab === "Profile")
@@ -1898,7 +1899,7 @@ function BuyerProjectDetail({
                     {q.maker_email || "Verified manufacturing partner"}
                   </small>
                 </div>
-                <span className="status-pill">{q.status || "Pending"}</span>
+                <span className={"status-pill status-" + (q.status || "pending").toLowerCase().replaceAll("_", "-")}>{(q.status || "Pending").replaceAll("_", " ")}</span>
               </div>
               <p>{q.description}</p>
               <div className="quote-detail-meta">
@@ -1921,23 +1922,33 @@ function BuyerProjectDetail({
                   <FileText size={15} /> View quotation document
                 </a>
               )}
-              <Button
-                onClick={async () => {
-                  try {
-                    await api.post(
-                      "/buyer/quotations/" + q.quotation_id + "/accept/",
-                    );
-                    setToast(
-                      "Quotation accepted. The order is now in completed orders.",
-                    );
-                    load();
-                  } catch (e) {
-                    setToast(problem(e));
-                  }
-                }}
-              >
-                Accept this quotation <Check size={15} />
-              </Button>
+              {["pending", "negotiation_requested", "counter_offer"].includes((q.status || "pending").toLowerCase()) && (
+                <div className="quote-actions">
+                  <Button onClick={async () => {
+                    try {
+                      await api.post("/buyer/quotations/" + q.quotation_id + "/accept/");
+                      setQuotes((current) => current.map((item) => item.quotation_id === q.quotation_id ? { ...item, status: "accepted" } : { ...item, status: "rejected" }));
+                      setToast("Quotation accepted. The project is now in your orders.");
+                      await load();
+                      navigate("/dashboard/orders");
+                    } catch (e) { setToast(problem(e)); }
+                  }}>Accept <Check size={15} /></Button>
+                  {!["negotiation_requested"].includes((q.status || "pending").toLowerCase()) && <Button variant="outline" onClick={async () => {
+                    try {
+                      await api.post("/buyer/quotations/" + q.quotation_id + "/action/", { action: "negotiate" });
+                      setQuotes((current) => current.map((item) => item.quotation_id === q.quotation_id ? { ...item, status: "negotiation_requested" } : item));
+                      setToast("Negotiation requested. The maker can send you a revised quotation.");
+                    } catch (e) { setToast(problem(e)); }
+                  }}>Negotiate</Button>}
+                  <Button variant="outline" onClick={async () => {
+                    try {
+                      await api.post("/buyer/quotations/" + q.quotation_id + "/action/", { action: "reject" });
+                      setQuotes((current) => current.map((item) => item.quotation_id === q.quotation_id ? { ...item, status: "rejected" } : item));
+                      setToast("Quotation rejected.");
+                    } catch (e) { setToast(problem(e)); }
+                  }}>Reject</Button>
+                </div>
+              )}
             </article>
           ))
         ) : (
@@ -2255,6 +2266,7 @@ function MakerOpportunityDetail({
   setToast,
   load,
 }) {
+  const navigate = useNavigate();
   const [v, setV] = useState({
       amount: "",
       description: "",
@@ -2273,7 +2285,8 @@ function MakerOpportunityDetail({
       if (pdf) body.append("pdf", pdf);
       await api.post("/maker/projects/" + projectId + "/quotation/", body);
       setToast("Quotation submitted to the buyer.");
-      load();
+      await load();
+      navigate("/maker-dashboard/quotations");
     } catch (e) {
       setError(problem(e));
     } finally {
@@ -2333,6 +2346,24 @@ function MakerOpportunityDetail({
           >
             <FileText size={16} /> Open technical drawing
           </a>
+        )}
+        {project.owner_details && (
+          <div className="detail-block owner-details">
+            <small>Project owner · Pro / Premium member access</small>
+            <p><b>{project.owner_details.name || "Buyer"}</b></p>
+            {project.owner_details.email && <p><a href={"mailto:" + project.owner_details.email}>{project.owner_details.email}</a></p>}
+            {project.owner_details.phone && <p><a href={"tel:" + project.owner_details.phone}>{project.owner_details.phone}</a></p>}
+          </div>
+        )}
+        {project.can_view_owner_details && !project.owner_details && (
+          <div className="detail-block"><small>Project owner details</small><p>Contact details are not available for this account.</p></div>
+        )}
+        {!project.can_view_owner_details && (
+          <div className="detail-block owner-details-locked">
+            <small>Project owner details</small>
+            <p>Buyer contact details are available to active Pro and Premium makers.</p>
+            <Link to="/subscription">View maker plans</Link>
+          </div>
         )}
         <div className="detail-actions">
           <Link
@@ -2417,7 +2448,7 @@ function MakerQuotationList({ rows }) {
                 : "recently"}
             </small>
           </div>
-          <span className="status-pill">{q.status || "Pending"}</span>
+          <span className={"status-pill status-" + (q.status || "pending").toLowerCase().replaceAll("_", "-")}>{(q.status || "pending").replaceAll("_", " ")}</span>
           <strong>{money(q.price)}</strong>
           <ArrowRight size={15} />
         </Link>
@@ -2436,9 +2467,11 @@ function MakerQuotationList({ rows }) {
   );
 }
 
-function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
+function MakerQuotationDetail({ quotation, quotationId, setToast, loading, load }) {
   const navigate = useNavigate();
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState(false),
+    [counter, setCounter] = useState({ amount: "", completionDate: "", description: "" }),
+    [sending, setSending] = useState(false);
   if (!quotation && loading)
     return <div className="empty-state">Loading quotation details…</div>;
   if (!quotation)
@@ -2455,7 +2488,7 @@ function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
     <div className="detail-layout">
       <article className="detail-card">
         <div className="detail-card-top">
-          <span className="status-pill">{quotation.status || "Pending"}</span>
+          <span className={"status-pill status-" + (quotation.status || "pending").toLowerCase().replaceAll("_", "-")}>{(quotation.status || "Pending").replaceAll("_", " ")}</span>
           <span className="detail-ref">Quotation #{quotationId}</span>
         </div>
         <div className="eyebrow">YOUR PROPOSAL</div>
@@ -2476,8 +2509,11 @@ function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
           </div>
         </div>
         <div className="detail-block">
-          <small>Buyer</small>
-          <p>{quotation.buyer_name || "MachMate buyer"}</p>
+          <small>Project owner</small>
+          <p>{quotation.buyer_name || "Private buyer"}</p>
+          {quotation.can_view_buyer_details && quotation.buyer_email && <p><a href={"mailto:" + quotation.buyer_email}>{quotation.buyer_email}</a></p>}
+          {quotation.can_view_buyer_details && quotation.buyer_phone && <p><a href={"tel:" + quotation.buyer_phone}>{quotation.buyer_phone}</a></p>}
+          {!quotation.can_view_buyer_details && <p>Buyer contact details are available to active Pro and Premium makers.</p>}
         </div>
         <div className="detail-block">
           <small>Your proposal notes</small>
@@ -2503,6 +2539,24 @@ function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
             <FileText size={16} /> Open buyer drawing
           </a>
         )}
+        {quotation.status === "negotiation_requested" && (
+          <form className="detail-block counter-offer-form" onSubmit={async (event) => {
+            event.preventDefault();
+            setSending(true);
+            try {
+              await api.patch("/maker/quotations/" + quotationId + "/", counter);
+              setToast("Your revised quotation was sent to the buyer.");
+              load();
+            } catch (e) { setToast(problem(e)); }
+            finally { setSending(false); }
+          }}>
+            <small>Buyer requested negotiation · Send a revised offer</small>
+            <Field label="Revised price (₹)" type="number" min="1" required value={counter.amount} onChange={(e) => setCounter({ ...counter, amount: e.target.value })} />
+            <Field label="Revised completion date" type="date" required value={counter.completionDate} onChange={(e) => setCounter({ ...counter, completionDate: e.target.value })} />
+            <label className="field"><span>Revised proposal</span><textarea rows="4" required value={counter.description} onChange={(e) => setCounter({ ...counter, description: e.target.value })} placeholder="Explain your updated price or schedule" /></label>
+            <Button disabled={sending}>{sending ? "Sending revised offer…" : "Send revised quotation"}</Button>
+          </form>
+        )}
         <div className="detail-actions">
           <Link
             className="button button-outline"
@@ -2510,7 +2564,7 @@ function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
           >
             Back to quotations
           </Link>
-          <button
+          {quotation.status === "pending" && <button
             className="button button-outline danger-button"
             disabled={deleting}
             onClick={async () => {
@@ -2527,7 +2581,7 @@ function MakerQuotationDetail({ quotation, quotationId, setToast, loading }) {
             }}
           >
             {deleting ? "Deleting…" : "Delete quotation"}
-          </button>
+          </button>}
         </div>
       </article>
     </div>

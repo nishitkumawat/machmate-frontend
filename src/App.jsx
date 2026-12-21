@@ -274,7 +274,14 @@ function App() {
       />
       <Route
         path="/maker-dashboard"
-        element={<Workspace user={user} refresh={refresh} signOut={signOut} />}
+        element={
+          <Workspace
+            user={user}
+            refresh={refresh}
+            signOut={signOut}
+            initialTab="Find projects"
+          />
+        }
       />
       <Route
         path="/maker-dashboard/projects"
@@ -1290,7 +1297,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
       navigate("/dashboard", { replace: true });
       return;
     }
-    setTabState(initialTab || "Overview");
+    setTabState(initialTab || (role === "maker" ? "Find projects" : "Overview"));
   }, [user, role, isMakerPath, location.pathname, initialTab, navigate]);
   const tabPaths =
     role === "buyer"
@@ -1372,7 +1379,6 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     role === "buyer"
       ? ["Overview", "My projects", "Completed orders", "Profile"]
       : [
-          "Overview",
           "Find projects",
           "My quotations",
           "Company profile",
@@ -1540,33 +1546,9 @@ function WorkspaceContent({
   projectId,
   quotationId,
 }) {
-  if (tab === "Overview")
+  if (tab === "Overview" && role === "buyer")
     return (
       <>
-        <div className="metric-grid">
-          <Metric
-            label={role === "buyer" ? "Active projects" : "Open opportunities"}
-            value={projects.length}
-            hint={
-              role === "buyer"
-                ? "Projects in progress"
-                : "Ready for your quotation"
-            }
-            icon={<ClipboardList />}
-          />
-          <Metric
-            label={role === "buyer" ? "Completed orders" : "Quotations sent"}
-            value={quotes.length}
-            hint="Your activity on MachMate"
-            icon={<FileText />}
-          />
-          <Metric
-            label="Account type"
-            value={role === "buyer" ? "Buyer" : "Maker"}
-            hint={user.email || "Your verified account"}
-            icon={<ShieldCheck />}
-          />
-        </div>
         <div className="work-section-head">
           <div>
             <h2>
@@ -1578,19 +1560,11 @@ function WorkspaceContent({
                 : "Projects posted by buyers on MachMate."}
             </p>
           </div>
-          <button
-            onClick={() =>
-              setTab(role === "buyer" ? "My projects" : "Find projects")
-            }
-          >
+          <button onClick={() => setTab("My projects")}>
             View all <ArrowRight size={15} />
           </button>
         </div>
-        {role === "buyer" ? (
-          <ProjectList projects={projects} busy={busy} />
-        ) : (
-          <MakerProjectList projects={projects} busy={busy} />
-        )}
+        <ProjectList projects={projects} busy={busy} />
       </>
     );
   if (tab === "My projects")
@@ -1703,16 +1677,6 @@ function WorkspaceContent({
   return null;
 }
 
-function Metric({ label, value, hint, icon }) {
-  return (
-    <article className="metric-card">
-      <span className="metric-icon">{icon}</span>
-      <small>{label}</small>
-      <strong>{value}</strong>
-      <span className="metric-hint">{hint}</span>
-    </article>
-  );
-}
 function ProjectList({ projects, busy }) {
   if (busy && !projects.length)
     return <div className="empty-state">Loading your projects…</div>;

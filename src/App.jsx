@@ -618,8 +618,8 @@ function Home({ user }) {
                 Discover live opportunities, understand what buyers need and
                 send thoughtful quotations from one workspace.
               </p>
-              <Link to={user ? "/maker-dashboard" : "/signup"}>
-                Explore maker tools <ArrowRight size={15} />
+              <Link to={user?.role === "maker" ? "/maker-dashboard" : user ? "/dashboard" : "/signup"}>
+                {user?.role === "buyer" ? "Open your workspace" : "Explore maker tools"} <ArrowRight size={15} />
               </Link>
               <div className="maker-chip">
                 <span className="chip-icon">
@@ -1269,6 +1269,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     [toast, setToast] = useState(""),
     [menuOpen, setMenuOpen] = useState(false);
   const role = user?.role;
+  const profilePath = role === "maker" ? "/maker-dashboard/profile" : "/dashboard/profile";
   const isMakerPath =
     location.pathname.startsWith("/maker-dashboard") ||
     location.pathname.startsWith("/project/");
@@ -1378,14 +1379,17 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           "Plans",
           "Profile",
         ];
-  const icons = [
-    <Gauge />,
-    <ClipboardList />,
-    <FileText />,
-    <Settings />,
-    <Sparkles />,
-    <UserRound />,
-  ];
+  const icons = {
+    Overview: <Gauge />,
+    "My projects": <ClipboardList />,
+    "New project": <Plus />,
+    "Completed orders": <FileText />,
+    "Find projects": <ClipboardList />,
+    "My quotations": <FileText />,
+    "Company profile": <Factory />,
+    Plans: <Sparkles />,
+    Profile: <UserRound />,
+  };
   return (
     <div className="workspace">
       <aside className={"sidebar " + (menuOpen ? "sidebar-open" : "")}>
@@ -1394,14 +1398,14 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           {role === "buyer" ? "BUYER WORKSPACE" : "MAKER WORKSPACE"}
         </div>
         <nav>
-          {tabs.map((x, i) => (
+          {tabs.map((x) => (
             <Link
               key={x}
               className={tab === x ? "active" : ""}
               to={tabPaths[x]}
               onClick={() => setMenuOpen(false)}
             >
-              {icons[i]}
+              {icons[x]}
               {x}
             </Link>
           ))}
@@ -1413,10 +1417,10 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           </button>
           <div className="profile-mini">
             <span>{(user.name || "M").slice(0, 1).toUpperCase()}</span>
-            <div>
+            <Link to={profilePath} onClick={() => setMenuOpen(false)} aria-label="Open your profile">
               <b>{user.name || "MachMate user"}</b>
               <small>{role} account</small>
-            </div>
+            </Link>
             <button title="Log out" onClick={signOut}>
               <LogOut />
             </button>
@@ -1448,11 +1452,8 @@ function Workspace({ user, refresh, signOut, initialTab }) {
             <Link
               className="icon-button"
               title="Profile"
-              to={
-                role === "buyer"
-                  ? "/dashboard/profile"
-                  : "/maker-dashboard/profile"
-              }
+              aria-label="Open profile"
+              to={profilePath}
             >
               <UserRound />
             </Link>
@@ -2637,9 +2638,11 @@ function DataCards({
 function Empty({ title, text, action }) {
   return (
     <div className="empty-state">
-      <span>
-        <Sparkles />
-      </span>
+      <div className="empty-illustration" aria-hidden="true">
+        <i><Factory /></i>
+        <i><Settings /></i>
+        <i><Sparkles /></i>
+      </div>
       <h3>{title}</h3>
       <p>{text}</p>
       {action}

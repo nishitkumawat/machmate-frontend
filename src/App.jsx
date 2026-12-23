@@ -3233,9 +3233,8 @@ function Billing({ user }) {
     return true;
   });
   const statusLabel = (status) => ({
-    success: "Paid", authorization_pending: "Checkout started", pending: "Pending",
-    "subscription.pending": "Payment retry pending", "subscription.halted": "Renewal halted",
-    cancellation_scheduled: "Renewal cancelled", "subscription.cancelled": "Subscription ended",
+    success: "Paid", pending: "Payment pending", failed: "Renewal halted",
+    cancelled: "Renewal cancelled",
   })[status] || String(status || "Unknown").replaceAll("_", " ");
   return (
     <section className="billing-page">

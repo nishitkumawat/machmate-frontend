@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Check, Factory, FileText, Plus, Search, ShieldCheck, Upload } from "lucide-react";
-import { api, problem, money } from "../lib/api.js";
+import { api, asset, problem, money } from "../lib/api.js";
 import { Button, Field, Empty } from "../components/ui.jsx";
 import { QuotationListSkeleton } from "../components/Skeletons.jsx";
 

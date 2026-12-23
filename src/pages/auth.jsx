@@ -1,7 +1,7 @@
 import { Link, useNavigate } from "react-router-dom";
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ClipboardList, Factory } from "lucide-react";
-import { api, problem } from "../lib/api.js";
+import { api, asset, problem } from "../lib/api.js";
 import { Brand, Button, Field } from "../components/ui.jsx";
 
 function AuthPage({ mode, user, refresh }) {

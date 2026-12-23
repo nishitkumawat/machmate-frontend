@@ -80,7 +80,7 @@ function InfoPage({ title }) {
               </div>
               <div className="contact-method">
                 <b>Phone</b>
-                <a href="tel:+919974486076">+91 99744 86076</a>
+                <a href="tel:+917069513411">+91 7069 513411</a>
               </div>
               <small>
                 Business hours: Monday–Saturday, 6:00 AM–11:00 PM; Sunday, 11:00

@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Check } from "lucide-react";
 import { api, problem } from "../lib/api.js";
 import { Button, Field } from "../components/ui.jsx";
+import { FormSkeleton } from "../components/Skeletons.jsx";
 
 function Profile({ user, refresh, setToast }) {
   const [v, setV] = useState({
@@ -138,6 +139,7 @@ function CompanyProfile({ setToast }) {
       website: "",
     }),
     [busy, setBusy] = useState(false),
+    [loadingProfile, setLoadingProfile] = useState(true),
     [error, setError] = useState(""),
     [exists, setExists] = useState(false);
   useEffect(() => {
@@ -147,7 +149,8 @@ function CompanyProfile({ setToast }) {
         setV((x) => ({ ...x, ...r.data }));
         setExists(true);
       })
-      .catch(() => setExists(false));
+      .catch(() => setExists(false))
+      .finally(() => setLoadingProfile(false));
   }, []);
   const change = (e) => setV({ ...v, [e.target.name]: e.target.value });
   const toggleSpecialization = (item) =>
@@ -157,6 +160,7 @@ function CompanyProfile({ setToast }) {
         ? x.specializations.filter((i) => i !== item)
         : [...x.specializations, item],
     }));
+  if (loadingProfile) return <FormSkeleton />;
   const submit = async (e) => {
     e.preventDefault();
     setBusy(true);

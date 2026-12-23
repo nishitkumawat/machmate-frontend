@@ -4,6 +4,7 @@ import { ArrowRight, CalendarDays, Check, CreditCard, Download, ReceiptText, Spa
 import { api, problem, money } from "../lib/api.js";
 import { planCatalog, billingPeriods, planPrices } from "../data/plans.js";
 import { Button, Empty } from "../components/ui.jsx";
+import { BillingSkeleton } from "../components/Skeletons.jsx";
 
 function Plans({ setToast }) {
   const [plan, setPlan] = useState(null),
@@ -15,7 +16,8 @@ function Plans({ setToast }) {
     [loadingPlan, setLoadingPlan] = useState(""),
     [error, setError] = useState(""),
     [history, setHistory] = useState([]),
-    [consents, setConsents] = useState({});
+    [consents, setConsents] = useState({}),
+    [loadingPlanInfo, setLoadingPlanInfo] = useState(true);
   const fetchPlan = useCallback(async () => {
     try {
       const r = await api.get("/subscriptions/user-subscription/");
@@ -24,11 +26,14 @@ function Plans({ setToast }) {
       setHistory(h.data.transactions || []);
     } catch (e) {
       setError(problem(e));
+    } finally {
+      setLoadingPlanInfo(false);
     }
   }, []);
   useEffect(() => {
     fetchPlan();
   }, [fetchPlan]);
+  if (loadingPlanInfo) return <BillingSkeleton />;
   const loadRazorpay = () =>
     new Promise((resolve, reject) => {
       if (window.Razorpay) {
@@ -352,6 +357,7 @@ function Billing({ user }) {
     success: "Paid", pending: "Payment pending", failed: "Renewal halted",
     cancelled: "Renewal cancelled",
   })[status] || String(status || "Unknown").replaceAll("_", " ");
+  if (busy) return <BillingSkeleton />;
   return (
     <section className="billing-page">
       <div className="billing-summary-grid">
@@ -383,7 +389,7 @@ function Billing({ user }) {
         {[["all", "All activity"], ["paid", "Successful payments"], ["attention", "Other updates"]].map(([id, label]) =>
           <button key={id} className={filter === id ? "selected" : ""} onClick={() => setFilter(id)}>{label}</button>)}
       </div>
-      {busy && !transactions.length ? <div className="empty-state">Loading billing history…</div> : visible.length ? (
+      {visible.length ? (
         <div className="billing-transaction-list">
           {visible.map((entry, index) => {
             const paid = entry.status === "success";

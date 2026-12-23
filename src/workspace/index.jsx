@@ -7,6 +7,7 @@ import { ProjectList, BuyerProjectDetail, NewProject, MakerProjectList, MakerOpp
 import { MakerQuotationList, MakerQuotationDetail, DataCards } from "./quotations.jsx";
 import { Profile, CompanyProfile } from "./account.jsx";
 import { Plans, Billing } from "./billing.jsx";
+import { WorkspaceSkeleton } from "../components/Skeletons.jsx";
 
 function Workspace({ user, refresh, signOut, initialTab }) {
   const navigate = useNavigate(),
@@ -208,6 +209,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           </Link>
         </header>
         <div className="work-content">
+          {busy ? <WorkspaceSkeleton /> : <>
           <div className="work-heading">
             <div>
               <div className="eyebrow">
@@ -261,6 +263,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
               quotationId,
             }}
           />
+          </>}
         </div>
       </main>
       {menuOpen && (

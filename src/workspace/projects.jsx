@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Check, Factory, FileText, Plus, Search, ShieldCheck, Upload } from "lucide-react";
 import { api, problem, money } from "../lib/api.js";
 import { Button, Field, Empty } from "../components/ui.jsx";
+import { QuotationListSkeleton } from "../components/Skeletons.jsx";
 
 function ProjectList({ projects, busy }) {
   if (busy && !projects.length)
@@ -177,7 +178,7 @@ function BuyerProjectDetail({
           <span className="quote-count">{quotes.length}</span>
         </div>
         {busy ? (
-          <div className="empty-state">Loading quotations…</div>
+          <QuotationListSkeleton />
         ) : quotes.length ? (
           quotes.map((q) => (
             <article className="quote-detail-card" key={q.quotation_id}>

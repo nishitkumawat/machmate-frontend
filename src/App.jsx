@@ -14,16 +14,20 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  CalendarDays,
   Check,
   ChevronDown,
   CircleHelp,
+  CreditCard,
   ClipboardList,
   Factory,
   FileText,
+  Download,
   Gauge,
   LogOut,
   Menu,
   Plus,
+  ReceiptText,
   Search,
   Settings,
   ShieldCheck,
@@ -261,6 +265,7 @@ function App() {
           />
         }
       />
+      <Route path="/dashboard/billing" element={<Workspace user={user} refresh={refresh} signOut={signOut} initialTab="Billing" />} />
       <Route
         path="/dashboard/profile"
         element={
@@ -338,6 +343,7 @@ function App() {
           />
         }
       />
+      <Route path="/maker-dashboard/billing" element={<Workspace user={user} refresh={refresh} signOut={signOut} initialTab="Billing" />} />
       <Route
         path="/maker-dashboard/profile"
         element={
@@ -1310,6 +1316,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           "Project quotations":
             "/dashboard/projects/" + (projectId || "") + "/quotations",
           "Completed orders": "/dashboard/orders",
+          Billing: "/dashboard/billing",
           Profile: "/dashboard/profile",
           "Company profile": "/dashboard/profile",
           Plans: "/subscription",
@@ -1325,6 +1332,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
           Profile: "/maker-dashboard/profile",
           "Company profile": "/maker-dashboard/company",
           Plans: "/subscription",
+          Billing: "/maker-dashboard/billing",
         };
   const setTab = (next) => {
     setTabState(next);
@@ -1377,12 +1385,13 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     );
   const tabs =
     role === "buyer"
-      ? ["Overview", "My projects", "Completed orders", "Profile"]
+      ? ["Overview", "My projects", "Completed orders", "Billing", "Profile"]
       : [
           "Find projects",
           "My quotations",
           "Company profile",
           "Plans",
+          "Billing",
           "Profile",
         ];
   const icons = {
@@ -1394,6 +1403,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     "My quotations": <FileText />,
     "Company profile": <Factory />,
     Plans: <Sparkles />,
+    Billing: <ReceiptText />,
     Profile: <UserRound />,
   };
   return (
@@ -1674,6 +1684,7 @@ function WorkspaceContent({
     return <Profile user={user} refresh={refresh} setToast={setToast} />;
   if (tab === "Company profile") return <CompanyProfile setToast={setToast} />;
   if (tab === "Plans") return <Plans setToast={setToast} />;
+  if (tab === "Billing") return <Billing user={user} />;
   return null;
 }
 
@@ -2886,11 +2897,15 @@ function Plans({ setToast }) {
       premium: "1_month",
     }),
     [loadingPlan, setLoadingPlan] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [history, setHistory] = useState([]),
+    [consents, setConsents] = useState({});
   const fetchPlan = useCallback(async () => {
     try {
       const r = await api.get("/subscriptions/user-subscription/");
       setPlan(r.data);
+      const h = await api.get("/subscriptions/history/");
+      setHistory(h.data.transactions || []);
     } catch (e) {
       setError(problem(e));
     }
@@ -2927,6 +2942,8 @@ function Plans({ setToast }) {
     setError("");
     try {
       const period = periods[chosen.id];
+      if (!consents[chosen.id])
+        throw new Error("Please authorize the recurring plan charge before continuing.");
       const { data } = await api.post("/subscriptions/create-payment/", {
         plan: chosen.id,
         period,
@@ -2938,22 +2955,21 @@ function Plans({ setToast }) {
         key: data.key_id,
         amount: data.amount,
         currency: data.currency,
-        order_id: data.order_id,
+        subscription_id: data.subscription_id,
         name: "MachMate",
         description:
           chosen.name +
           " plan · " +
           billingPeriods.find((x) => x.id === period).label,
-        prefill: { name: "", email: "" },
+        prefill: data.customer || {},
         theme: { color: "#2366e8" },
         handler: async (response) => {
           try {
             await api.post("/subscriptions/verify-payment/", {
-              razorpay_order_id: response.razorpay_order_id,
+              razorpay_subscription_id:
+                response.razorpay_subscription_id || data.subscription_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
-              plan: chosen.id,
-              period,
             });
             await fetchPlan();
             setToast(
@@ -2980,7 +2996,7 @@ function Plans({ setToast }) {
   const cancel = async () => {
     if (
       !window.confirm(
-        "Cancel your plan now? Your plan access and remaining credits will be removed immediately.",
+        `Stop automatic renewal? Your plan and credits remain available through ${plan?.end_date || "the paid period"}. No further renewal should be charged.`,
       )
     )
       return;
@@ -2988,12 +3004,13 @@ function Plans({ setToast }) {
     try {
       await api.post("/subscriptions/cancel-subscription/", {});
       await fetchPlan();
-      setToast("Your plan has been cancelled.");
+      setToast("Automatic renewal stopped. Your plan stays active through the paid period.");
     } catch (e) {
       setError(problem(e));
     }
   };
-  const active = plan && plan.plan && plan.plan !== "none";
+  const active = !!(plan?.is_active && plan?.plan && plan.plan !== "none");
+  const canStartPlan = !plan?.auto_renew || !active;
   return (
     <>
       <div className="plans-intro">
@@ -3009,8 +3026,13 @@ function Plans({ setToast }) {
             <span>
               <small>YOUR CURRENT PLAN</small>
               <b>
-                {plan.plan} · {plan.remaining_credits ?? 0} credits · valid to{" "}
-                {plan.end_date || "—"}
+                {plan.plan} · {plan.remaining_credits ?? 0} credits · valid to {plan.end_date || "—"}
+                <br />
+                {plan.cancel_at_cycle_end
+                  ? "Auto-renew is off; access remains until the date above."
+                  : plan.auto_renew
+                    ? `Auto-renews every ${(plan.period || "1_month").replaceAll("_", " ")} until cancelled.`
+                    : "Automatic renewal is not active."}
               </b>
             </span>
             <button className="cancel-plan" onClick={cancel}>
@@ -3042,7 +3064,7 @@ function Plans({ setToast }) {
                 <span className="recommended-label">MOST POPULAR</span>
               )}
               <span className="status-pill">
-                {current ? "Current plan" : "MAKER PLAN"}
+                {current && active ? "Current plan" : "MAKER PLAN"}
               </span>
               <h3>{item.name}</h3>
               <label className="field plan-period">
@@ -3050,7 +3072,8 @@ function Plans({ setToast }) {
                 <select
                   value={period}
                   onChange={(e) =>
-                    setPeriods({ ...periods, [item.id]: e.target.value })
+                    (setPeriods({ ...periods, [item.id]: e.target.value }),
+                    setConsents({ ...consents, [item.id]: false }))
                   }
                 >
                   {billingPeriods.map((p) => (
@@ -3076,14 +3099,19 @@ function Plans({ setToast }) {
                   </small>
                 ))}
               </div>
+              <label style={{ display: "flex", gap: 9, alignItems: "flex-start", margin: "14px 0", fontSize: 14, lineHeight: 1.45 }}>
+                <input type="checkbox" checked={!!consents[item.id]} disabled={!canStartPlan || !!loadingPlan}
+                  onChange={(e) => setConsents({ ...consents, [item.id]: e.target.checked })} />
+                <span>I authorize Razorpay to charge {money(price / 100)} every {months} month{months > 1 ? "s" : ""} for this plan until I cancel. The first charge is today.</span>
+              </label>
               <Button
-                disabled={!!loadingPlan || current}
+                disabled={!!loadingPlan || (current && active) || !canStartPlan || !consents[item.id]}
                 variant={item.recommended ? "primary" : "outline"}
                 onClick={() => buy(item)}
               >
                 {loadingPlan === item.id
                   ? "Opening secure checkout…"
-                  : current
+                  : current && active
                     ? "Current plan"
                     : "Choose " + item.name}
                 <ArrowRight size={15} />
@@ -3093,10 +3121,175 @@ function Plans({ setToast }) {
         })}
       </div>
       <p className="plan-footnote">
-        Payments are processed securely by Razorpay. Your plan and credits
-        update after the payment is verified.
+        Payments are processed securely by Razorpay. Your plan renews automatically on the selected billing cycle until cancelled at cycle end. MachMate emails you when setup starts, a payment succeeds, a renewal needs attention, or renewal is cancelled.
       </p>
+      {history.length > 0 && <section className="plan-history" style={{ marginTop: 26 }}>
+        <h3>Payment activity</h3>
+        <div style={{ display: "grid", gap: 8 }}>
+          {history.slice(0, 12).map((entry, index) => <div key={entry.payment_id || entry.order_id || index}
+            style={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 8, padding: "12px 14px", border: "1px solid #e2e8f0", borderRadius: 12 }}>
+            <span><b>{entry.plan}{entry.period ? ` · ${entry.period.replace("_", " ")}` : ""}</b><small style={{ display: "block", opacity: .7 }}>{entry.created_at}</small></span>
+            <span>{entry.amount ? money(entry.amount) : "—"} · {entry.status}</span>
+          </div>)}
+        </div>
+      </section>}
     </>
+  );
+}
+
+function pdfText(value) {
+  return String(value ?? "")
+    .replace(/₹/g, "INR ")
+    .normalize("NFKD")
+    .replace(/[^\x20-\x7E]/g, "?")
+    .replace(/[\\()]/g, (char) => `\\${char}`);
+}
+
+function downloadReceiptPdf(entry, user) {
+  const amount = `INR ${Number(entry.amount || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const receiptNo = entry.payment_id || entry.reference || entry.order_id || "Not available";
+  const lines = [
+    ["MACHMATE", 34, 750, 21, "0.10 0.20 0.29"],
+    ["PAYMENT RECEIPT", 34, 718, 12, "0.18 0.40 0.82"],
+    ["Receipt reference", 34, 668, 10, "0.40 0.46 0.51"],
+    [receiptNo, 34, 648, 12, "0.10 0.16 0.21"],
+    ["Issued to", 34, 602, 10, "0.40 0.46 0.51"],
+    [user?.name || "MachMate account holder", 34, 582, 12, "0.10 0.16 0.21"],
+    [user?.email || "", 34, 563, 10, "0.40 0.46 0.51"],
+    ["Plan", 34, 510, 10, "0.40 0.46 0.51"],
+    [`${String(entry.plan || "Plan").toUpperCase()}${entry.period ? `  /  ${entry.period.replaceAll("_", " ")}` : ""}`, 34, 491, 13, "0.10 0.16 0.21"],
+    ["Payment date", 34, 447, 10, "0.40 0.46 0.51"],
+    [entry.created_at || "Not available", 34, 428, 12, "0.10 0.16 0.21"],
+    ["Payment status", 34, 384, 10, "0.40 0.46 0.51"],
+    ["PAID", 34, 365, 12, "0.12 0.48 0.31"],
+    ["Amount paid", 34, 306, 10, "0.40 0.46 0.51"],
+    [amount, 34, 277, 24, "0.10 0.16 0.21"],
+    ["Payment ID", 34, 224, 10, "0.40 0.46 0.51"],
+    [entry.payment_id || "Not available", 34, 205, 11, "0.10 0.16 0.21"],
+    ["This receipt confirms payment recorded by MachMate. Razorpay processes the payment securely.", 34, 127, 9, "0.40 0.46 0.51"],
+    ["Generated " + new Date().toLocaleString("en-IN"), 34, 108, 9, "0.40 0.46 0.51"],
+  ];
+  const commands = ["0.94 0.96 0.98 rg 20 20 555 802 re f", "1 1 1 rg 34 34 527 774 re f", "0.86 0.89 0.92 RG 34 34 527 774 re S"];
+  lines.forEach(([textValue, x, y, size, color]) => {
+    commands.push(`${color} rg BT /F1 ${size} Tf ${x} ${y} Td (${pdfText(textValue)}) Tj ET`);
+  });
+  commands.push("0.86 0.89 0.92 RG 34 334 m 561 334 l S");
+  const stream = commands.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>",
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
+    `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
+  ];
+  let pdfDocument = "%PDF-1.4\n";
+  const offsets = [0];
+  objects.forEach((object, index) => {
+    offsets.push(new TextEncoder().encode(pdfDocument).length);
+    pdfDocument += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xrefOffset = new TextEncoder().encode(pdfDocument).length;
+  pdfDocument += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  offsets.slice(1).forEach((offset) => {
+    pdfDocument += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  });
+  pdfDocument += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
+  const blob = new Blob([pdfDocument], { type: "application/pdf" });
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = `MachMate-receipt-${pdfText(receiptNo).replace(/[^a-zA-Z0-9-]/g, "-")}.pdf`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+}
+
+function Billing({ user }) {
+  const [subscription, setSubscription] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [filter, setFilter] = useState("all");
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const load = useCallback(async () => {
+    setBusy(true);
+    setError("");
+    try {
+      const [planResult, historyResult] = await Promise.all([
+        api.get("/subscriptions/user-subscription/").catch(() => ({ data: null })),
+        api.get("/subscriptions/history/"),
+      ]);
+      setSubscription(planResult.data);
+      setTransactions(historyResult.data.transactions || []);
+    } catch (err) {
+      setError(problem(err));
+    } finally {
+      setBusy(false);
+    }
+  }, []);
+  useEffect(() => { load(); }, [load]);
+  const successful = transactions.filter((item) => item.status === "success");
+  const totalPaid = successful.reduce((sum, item) => sum + Number(item.amount || 0), 0);
+  const visible = transactions.filter((item) => {
+    if (filter === "paid") return item.status === "success";
+    if (filter === "attention") return item.status !== "success";
+    return true;
+  });
+  const statusLabel = (status) => ({
+    success: "Paid", authorization_pending: "Checkout started", pending: "Pending",
+    "subscription.pending": "Payment retry pending", "subscription.halted": "Renewal halted",
+    cancellation_scheduled: "Renewal cancelled", "subscription.cancelled": "Subscription ended",
+  })[status] || String(status || "Unknown").replaceAll("_", " ");
+  return (
+    <section className="billing-page">
+      <div className="billing-summary-grid">
+        <article className="billing-summary-card">
+          <span className="billing-summary-icon"><CreditCard size={20} /></span>
+          <small>Current plan</small>
+          <b>{subscription?.is_active ? `${subscription.plan} plan` : "No active plan"}</b>
+          <p>{subscription?.is_active ? `${subscription.remaining_credits ?? 0} credits available` : "Your payment records will appear below."}</p>
+        </article>
+        <article className="billing-summary-card">
+          <span className="billing-summary-icon"><CalendarDays size={20} /></span>
+          <small>Renewal</small>
+          <b>{subscription?.is_active ? (subscription.cancel_at_cycle_end ? "Auto-renew off" : subscription.auto_renew ? "Automatic renewal on" : "No renewal") : "—"}</b>
+          <p>{subscription?.is_active ? `Paid through ${subscription.end_date || "—"}` : "No current billing cycle"}</p>
+        </article>
+        <article className="billing-summary-card">
+          <span className="billing-summary-icon"><ReceiptText size={20} /></span>
+          <small>Total paid</small>
+          <b>{money(totalPaid)}</b>
+          <p>{successful.length} successful payment{successful.length === 1 ? "" : "s"} recorded</p>
+        </article>
+      </div>
+
+      <div className="billing-history-head">
+        <div><h2>Transactions & receipts</h2><p>Plan purchases, renewals, payment updates and cancellation records.</p></div>
+        <button className="billing-refresh" onClick={load} disabled={busy}><ArrowDown size={15} /> Refresh</button>
+      </div>
+      {error && <div className="notice notice-error">{error}</div>}
+      <div className="billing-filters" role="group" aria-label="Filter transactions">
+        {[["all", "All activity"], ["paid", "Successful payments"], ["attention", "Other updates"]].map(([id, label]) =>
+          <button key={id} className={filter === id ? "selected" : ""} onClick={() => setFilter(id)}>{label}</button>)}
+      </div>
+      {busy && !transactions.length ? <div className="empty-state">Loading billing history…</div> : visible.length ? (
+        <div className="billing-transaction-list">
+          {visible.map((entry, index) => {
+            const paid = entry.status === "success";
+            return <article className="billing-transaction" key={entry.payment_id || entry.order_id || index}>
+              <span className={`billing-transaction-icon ${paid ? "paid" : "updated"}`}>{paid ? <Check size={18} /> : <ReceiptText size={18} />}</span>
+              <div className="billing-transaction-main">
+                <div className="billing-title-line"><b>{entry.plan ? `${String(entry.plan).charAt(0).toUpperCase()}${String(entry.plan).slice(1)} plan` : "Subscription update"}{entry.period ? ` · ${entry.period.replaceAll("_", " ")}` : ""}</b><span className={`billing-status ${paid ? "paid" : "other"}`}>{statusLabel(entry.status)}</span></div>
+                <small>{new Date(entry.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}</small>
+                <small className="billing-reference">Reference: {entry.reference || "Not available"}</small>
+              </div>
+              <strong className="billing-amount">{Number(entry.amount) > 0 ? money(entry.amount) : "—"}</strong>
+              {paid && entry.receipt_available && <button className="receipt-download" onClick={() => downloadReceiptPdf(entry, user)}><Download size={15} /> Receipt PDF</button>}
+            </article>;
+          })}
+        </div>
+      ) : <Empty title={transactions.length ? "No matching activity" : "No transactions yet"}
+        text={transactions.length ? "Choose another filter to see more billing events." : "Successful plan payments and renewal updates will be listed here."}
+        action={user?.role === "maker" && !transactions.length ? <Link to="/subscription">View plans <ArrowRight size={15} /></Link> : null} />}
+      <p className="billing-note">PDF receipts are available for payments confirmed by Razorpay. Payment card details are never stored by MachMate.</p>
+    </section>
   );
 }
 
@@ -3117,7 +3310,7 @@ const policyCopy = {
     "Manufacturing parts, samples and project deliverables are arranged directly between buyers and makers. Delivery terms should be agreed in the project and quotation.",
   ],
   "Cancellation and refunds": [
-    "Maker subscriptions provide digital access and quotation credits. The current account controls cancel a plan immediately, which removes plan access and remaining credits. Contact support if a payment was duplicated or a plan was not activated after a successful payment.",
+    "Maker subscriptions renew automatically on the billing cycle selected at checkout. You can turn off renewal from Plans; your access and remaining credits stay available through the already paid period. Contact support if a payment was duplicated or a plan was not activated after a successful payment.",
     "Project owners can remove an active project before accepting a quotation. The platform blocks deletion when a quotation has already been accepted. After acceptance, buyers and makers should resolve project changes directly with each other.",
     "For help with a payment or project issue, contact support with your account email and relevant project or payment reference.",
   ],

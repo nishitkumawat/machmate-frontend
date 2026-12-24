@@ -156,9 +156,7 @@ function Plans({ setToast }) {
                     : "Automatic renewal is not active."}
               </b>
             </span>
-            <button className="cancel-plan" onClick={cancel}>
-              Cancel plan
-            </button>
+            {plan.cancel_at_cycle_end ? <span className="renewal-cancelled-label">Renewal stopped · access through {plan.end_date}</span> : <button className="cancel-plan" onClick={cancel}>Cancel plan</button>}
           </div>
         )}
       </div>
@@ -383,6 +381,7 @@ function Billing({ user }) {
 
       <div className="billing-history-head">
         <div><h2>Transactions & receipts</h2><p>Plan purchases, renewals, payment updates and cancellation records.</p></div>
+        {user?.role === "maker" && <Link className="button button-outline" to="/subscription">Manage plan <ArrowRight size={15}/></Link>}
       </div>
       {error && <div className="notice notice-error">{error}</div>}
       <div className="billing-filters" role="group" aria-label="Filter transactions">

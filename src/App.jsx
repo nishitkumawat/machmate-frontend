@@ -171,6 +171,7 @@ function App() {
           />
         }
       />
+      <Route path="/maker-dashboard/saved" element={<Workspace user={user} refresh={refresh} signOut={signOut} initialTab="Saved items" />} />
       <Route
         path="/maker-dashboard/projects/:projectId"
         element={

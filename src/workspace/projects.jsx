@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowRight, Check, Factory, FileText, Plus, Search, ShieldCheck, Upload } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { ArrowRight, Bookmark, BookmarkCheck, Check, Factory, FileText, Plus, Search, ShieldCheck, Upload } from "lucide-react";
 import { api, asset, problem, money } from "../lib/api.js";
 import { Button, Field, Empty } from "../components/ui.jsx";
 import { QuotationListSkeleton } from "../components/Skeletons.jsx";
@@ -59,7 +59,8 @@ function BuyerProjectDetail({
 }) {
   const navigate = useNavigate();
   const [quotes, setQuotes] = useState([]),
-    [busy, setBusy] = useState(true);
+    [busy, setBusy] = useState(true),
+    [compareIds, setCompareIds] = useState([]);
   useEffect(() => {
     let active = true;
     api
@@ -129,6 +130,7 @@ function BuyerProjectDetail({
             <FileText size={16} /> Open technical drawing
           </a>
         )}
+        <ProjectActivityTimeline projectId={projectId} />
         <div className="detail-actions">
           <Link className="button button-outline" to="/dashboard/projects">
             Back to projects
@@ -180,7 +182,14 @@ function BuyerProjectDetail({
         {busy ? (
           <QuotationListSkeleton />
         ) : quotes.length ? (
-          quotes.map((q) => (
+          <>
+          {compareIds.length > 1 && <div className="quote-comparison">
+            <div className="quote-comparison-heading"><div><div className="eyebrow">SIDE BY SIDE</div><h3>Quotation comparison</h3><p>Compare price, delivery and proposal details.</p></div><button className="button button-outline" onClick={() => setCompareIds([])}>Clear</button></div>
+            <div className="quote-comparison-grid">{quotes.filter((q) => compareIds.includes(q.quotation_id)).map((q) => <article key={q.quotation_id}>
+              <b>{q.maker_name || "MachMate maker"}</b><span><small>Price</small><strong>{money(q.price)}</strong></span><span><small>Estimated delivery</small><strong>{q.estimated_date || "Not specified"}</strong></span><span><small>Status</small><strong>{(q.status || "pending").replaceAll("_", " ")}</strong></span>{q.pdf_quotation && <a href={q.pdf_quotation} target="_blank" rel="noreferrer"><FileText size={14}/> Quotation PDF</a>}
+            </article>)}</div>
+          </div>}
+          {quotes.map((q) => (
             <article className="quote-detail-card" key={q.quotation_id}>
               <div className="quote-detail-head">
                 <div className="maker-avatar">
@@ -195,6 +204,7 @@ function BuyerProjectDetail({
                 <span className={"status-pill status-" + (q.status || "pending").toLowerCase().replaceAll("_", "-")}>{(q.status || "Pending").replaceAll("_", " ")}</span>
               </div>
               <p>{q.description}</p>
+              <label className="compare-toggle"><input type="checkbox" checked={compareIds.includes(q.quotation_id)} disabled={!compareIds.includes(q.quotation_id) && compareIds.length >= 3} onChange={(e) => setCompareIds((current) => e.target.checked ? [...current, q.quotation_id] : current.filter((id) => id !== q.quotation_id))} /> Compare quotation</label>
               <div className="quote-detail-meta">
                 <div>
                   <small>Quotation price</small>
@@ -243,7 +253,8 @@ function BuyerProjectDetail({
                 </div>
               )}
             </article>
-          ))
+          ))}
+          </>
         ) : (
           <Empty
             title="No quotations yet"
@@ -452,9 +463,13 @@ function NewProject({ onDone, project, onCancel, busy: loading }) {
   );
 }
 
-function MakerProjectList({ projects, busy }) {
-  const [search, setSearch] = useState(""),
-    [sort, setSort] = useState("newest");
+function MakerProjectList({ projects, busy, setToast }) {
+  const location = useLocation();
+  const params = new URLSearchParams(location.search);
+  const [search, setSearch] = useState(params.get("search") || ""),
+    [sort, setSort] = useState(params.get("sort") || "newest"),
+    [saved, setSaved] = useState(() => new Set(projects.filter((p) => p.is_saved).map((p) => p.id)));
+  useEffect(() => { const next = new URLSearchParams(location.search); setSearch(next.get("search") || ""); setSort(next.get("sort") || "newest"); }, [location.search]);
   const filtered = projects.filter((p) =>
     (p.name + " " + p.description).toLowerCase().includes(search.toLowerCase()),
   );
@@ -494,6 +509,12 @@ function MakerProjectList({ projects, busy }) {
           <option value="high">Budget: high to low</option>
         </select>
         <span>{filtered.length} opportunities</span>
+        {search.trim() && <button className="button button-outline saved-search-action" onClick={async () => {
+          const name = window.prompt("Name this saved search", search.trim());
+          if (!name?.trim()) return;
+          try { await api.post("/maker/saved-searches/", { name: name.trim(), query: search.trim(), sort }); setToast("Search saved."); }
+          catch (error) { setToast(problem(error)); }
+        }}>Save search</button>}
       </div>
       {filtered.length > 0 ? (
         <div className="maker-grid">
@@ -502,6 +523,11 @@ function MakerProjectList({ projects, busy }) {
               <div className="maker-project-top">
                 <span className="status-pill">Open project</span>
                 <span>{[p.city, p.state].filter(Boolean).join(", ")}</span>
+                <button className="save-project-button" aria-label={saved.has(p.id) ? "Remove saved project" : "Save project"} title={saved.has(p.id) ? "Remove saved project" : "Save project"} onClick={async () => {
+                  const wasSaved = saved.has(p.id);
+                  try { if (wasSaved) await api.delete(`/maker/projects/${p.id}/save/`); else await api.post("/maker/saved-projects/", { work_id: p.id }); setSaved((current) => { const next = new Set(current); wasSaved ? next.delete(p.id) : next.add(p.id); return next; }); setToast(wasSaved ? "Project removed from saved projects." : "Project saved."); }
+                  catch (error) { setToast(problem(error)); }
+                }}>{saved.has(p.id) ? <BookmarkCheck size={18}/> : <Bookmark size={18}/>}</button>
               </div>
               <h3>{p.name}</h3>
               <p>{p.description}</p>
@@ -550,6 +576,12 @@ function MakerProjectList({ projects, busy }) {
       )}
     </>
   );
+}
+
+function ProjectActivityTimeline({ projectId }) {
+  const [events, setEvents] = useState([]), [busy, setBusy] = useState(true), [error, setError] = useState("");
+  useEffect(() => { let active = true; setBusy(true); api.get(`/buyer/projects/${projectId}/activity/`).then(({ data }) => { if (active) setEvents(data.events || []); }).catch((e) => { if (active) setError(problem(e)); }).finally(() => { if (active) setBusy(false); }); return () => { active = false; }; }, [projectId]);
+  return <section className="project-timeline"><div className="eyebrow">PROJECT ACTIVITY</div><h3>Timeline</h3>{busy ? <p>Loading activity…</p> : error ? <p>{error}</p> : events.length ? <ol>{events.map((event, index) => <li key={`${event.event_type}-${event.created_at}-${index}`}><span className="timeline-dot"/><div><b>{event.detail || event.event_type.replaceAll("_", " ")}</b><small>{event.created_at ? new Date(event.created_at).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }) : ""}</small></div></li>)}</ol> : <p>Activity will appear as this project progresses.</p>}</section>;
 }
 
 function MakerOpportunityDetail({
@@ -651,6 +683,7 @@ function MakerOpportunityDetail({
         {project.can_view_owner_details && !project.owner_details && (
           <div className="detail-block"><small>Project owner details</small><p>Contact details are not available for this account.</p></div>
         )}
+        <ProjectActivityTimeline projectId={projectId} />
         {!project.can_view_owner_details && (
           <div className="detail-block owner-details-locked">
             <small>Project owner details</small>
@@ -738,4 +771,4 @@ function MakerOpportunityDetail({
   );
 }
 
-export { ProjectList, BuyerProjectDetail, NewProject, MakerProjectList, MakerOpportunityDetail };
+export { ProjectList, BuyerProjectDetail, NewProject, MakerProjectList, MakerOpportunityDetail, ProjectActivityTimeline };

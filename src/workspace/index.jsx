@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
-import { ArrowRight, CircleHelp, ClipboardList, Factory, FileText, Gauge, LogOut, Menu, Plus, ReceiptText, Sparkles, UserRound, X } from "lucide-react";
+import { ArrowRight, Bookmark, CircleHelp, ClipboardList, Factory, FileText, Gauge, LogOut, Menu, Plus, ReceiptText, Sparkles, UserRound, X } from "lucide-react";
 import { api, problem } from "../lib/api.js";
 import { Brand, Button } from "../components/ui.jsx";
 import { ProjectList, BuyerProjectDetail, NewProject, MakerProjectList, MakerOpportunityDetail } from "./projects.jsx";
@@ -8,6 +8,7 @@ import { MakerQuotationList, MakerQuotationDetail, DataCards } from "./quotation
 import { Profile, CompanyProfile } from "./account.jsx";
 import { Plans, Billing } from "./billing.jsx";
 import { WorkspaceSkeleton } from "../components/Skeletons.jsx";
+import { MakerSavedItems } from "./saved.jsx";
 
 function Workspace({ user, refresh, signOut, initialTab }) {
   const navigate = useNavigate(),
@@ -62,6 +63,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
       : {
           Overview: "/maker-dashboard",
           "Find projects": "/maker-dashboard/projects",
+          "Saved items": "/maker-dashboard/saved",
           "Opportunity details":
             "/maker-dashboard/projects/" + (projectId || ""),
           "My quotations": "/maker-dashboard/quotations",
@@ -126,6 +128,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
       ? ["Overview", "My projects", "Completed orders", "Billing", "Profile"]
       : [
           "Find projects",
+          "Saved items",
           "My quotations",
           "Company profile",
           "Plans",
@@ -138,6 +141,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     "New project": <Plus />,
     "Completed orders": <FileText />,
     "Find projects": <ClipboardList />,
+    "Saved items": <Bookmark />,
     "My quotations": <FileText />,
     "Company profile": <Factory />,
     Plans: <Sparkles />,
@@ -372,7 +376,8 @@ function WorkspaceContent({
       />
     );
   if (tab === "Find projects")
-    return <MakerProjectList projects={projects} busy={busy} />;
+    return <MakerProjectList projects={projects} busy={busy} setToast={setToast} />;
+  if (tab === "Saved items") return <MakerSavedItems setToast={setToast} />;
   if (tab === "Opportunity details")
     return (
       <MakerOpportunityDetail

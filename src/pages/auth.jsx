@@ -53,7 +53,7 @@ function AuthPage({ mode, user, refresh }) {
         {mode === "login" ? (
           <LoginForm refresh={refresh} />
         ) : mode === "signup" ? (
-          <SignupForm />
+          <SignupForm refresh={refresh} />
         ) : (
           <ForgotForm onDone={() => navigate("/login")} />
         )}
@@ -131,7 +131,8 @@ function LoginForm({ refresh }) {
   );
 }
 
-function SignupForm() {
+function SignupForm({ refresh }) {
+  const navigate = useNavigate();
   const [v, setV] = useState({
       name: "",
       email: "",
@@ -181,6 +182,12 @@ function SignupForm() {
     setBusy(true);
     try {
       await api.post("/auth/register/", { ...v, accountType: v.accountType });
+      if (v.accountType === "maker") {
+        await api.post("/auth/login/", { email: v.email, password: v.password, remember_me: true });
+        await refresh();
+        navigate("/maker-dashboard/company", { replace: true });
+        return;
+      }
       setDone(true);
     } catch (e) {
       setError(problem(e));
@@ -203,7 +210,7 @@ function SignupForm() {
             <Check />
           </span>
           <h3>You’re on your way.</h3>
-          <p>Your account is ready. Log in to open your workspace.</p>
+          <p>{v.accountType === "maker" ? "Your account is ready. Log in to complete your company profile before opening the maker workspace." : "Your account is ready. Log in to open your workspace."}</p>
           <Link className="button button-primary" to="/login">
             Go to log in <ArrowRight size={16} />
           </Link>

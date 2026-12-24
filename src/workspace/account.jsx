@@ -127,7 +127,7 @@ const specializations = [
   "Grinding",
   "Gear Manufacturing",
 ];
-function CompanyProfile({ setToast }) {
+function CompanyProfile({ setToast, onComplete }) {
   const [v, setV] = useState({
       company_name: "",
       year_established: "",
@@ -178,6 +178,7 @@ function CompanyProfile({ setToast }) {
       });
       setExists(true);
       setToast("Company profile saved.");
+      onComplete?.();
     } catch (e) {
       setError(problem(e));
     } finally {

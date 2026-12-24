@@ -19,12 +19,27 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     [quotes, setQuotes] = useState([]),
     [busy, setBusy] = useState(true),
     [toast, setToast] = useState(""),
-    [menuOpen, setMenuOpen] = useState(false);
+    [menuOpen, setMenuOpen] = useState(false),
+    [makerProfileReady, setMakerProfileReady] = useState(null);
   const role = user?.role;
   const profilePath = role === "maker" ? "/maker-dashboard/profile" : "/dashboard/profile";
   const isMakerPath =
     location.pathname.startsWith("/maker-dashboard") ||
     location.pathname.startsWith("/project/");
+  useEffect(() => {
+    if (role !== "maker") { setMakerProfileReady(true); return; }
+    let active = true;
+    setMakerProfileReady(null);
+    api.get("/maker/company-details/").then(({ data }) => {
+      const ready = Boolean(data?.company_name && data?.year_established && data?.company_description && data?.address && data?.state && data?.city && Array.isArray(data?.specializations) && data.specializations.length);
+      if (active) setMakerProfileReady(ready);
+    }).catch((error) => {
+      if (!active) return;
+      if (error.response?.status === 404) setMakerProfileReady(false);
+      else { setMakerProfileReady(true); setToast(problem(error)); }
+    });
+    return () => { active = false; };
+  }, [role]);
   useEffect(() => {
     if (!user) {
       navigate("/login", { replace: true });
@@ -42,8 +57,12 @@ function Workspace({ user, refresh, signOut, initialTab }) {
       navigate("/dashboard", { replace: true });
       return;
     }
+    if (role === "maker" && makerProfileReady === false && location.pathname !== "/maker-dashboard/company") {
+      navigate("/maker-dashboard/company", { replace: true });
+      return;
+    }
     setTabState(initialTab || (role === "maker" ? "Find projects" : "Overview"));
-  }, [user, role, isMakerPath, location.pathname, initialTab, navigate]);
+  }, [user, role, isMakerPath, location.pathname, initialTab, navigate, makerProfileReady]);
   const tabPaths =
     role === "buyer"
       ? {
@@ -111,6 +130,8 @@ function Workspace({ user, refresh, signOut, initialTab }) {
     load();
   }, [load]);
   if (!user) return null;
+  if (role === "maker" && makerProfileReady === null)
+    return <div className="loading"><div className="spinner" /><span>Checking your company profile</span></div>;
   if (
     (role === "maker" &&
       !isMakerPath &&
@@ -422,7 +443,7 @@ function WorkspaceContent({
     );
   if (tab === "Profile")
     return <Profile user={user} refresh={refresh} setToast={setToast} />;
-  if (tab === "Company profile") return <CompanyProfile setToast={setToast} />;
+  if (tab === "Company profile") return <CompanyProfile setToast={setToast} onComplete={() => { setMakerProfileReady(true); setTab("Find projects"); }} />;
   if (tab === "Plans") return <Plans setToast={setToast} />;
   if (tab === "Billing") return <Billing user={user} />;
   return null;

@@ -202,6 +202,7 @@ function CompanyProfile({ setToast, onComplete }) {
     e.preventDefault();
     setBusy(true);
     setError("");
+    setToast("");
     if (!v.specializations.length) {
       setError("Choose at least one company capability.");
       setBusy(false);
@@ -213,13 +214,18 @@ function CompanyProfile({ setToast, onComplete }) {
         url: "/maker/company-details/",
         data: v,
       });
-      setExists(true);
-      setToast("Company profile saved.");
-      onComplete?.();
     } catch (e) {
       setError(problem(e));
-    } finally {
       setBusy(false);
+      return;
+    }
+    setExists(true);
+    setToast("Company profile saved.");
+    setBusy(false);
+    try {
+      onComplete?.();
+    } catch {
+      setError("Company profile saved. Open Find projects from the menu to continue.");
     }
   };
   return (

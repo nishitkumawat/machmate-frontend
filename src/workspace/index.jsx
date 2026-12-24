@@ -284,6 +284,7 @@ function Workspace({ user, refresh, signOut, initialTab }) {
               setTab,
               setToast,
               refresh,
+              signOut,
               projectId,
               quotationId,
             }}
@@ -313,6 +314,7 @@ function WorkspaceContent({
   setTab,
   setToast,
   refresh,
+  signOut,
   projectId,
   quotationId,
 }) {
@@ -442,7 +444,7 @@ function WorkspaceContent({
       />
     );
   if (tab === "Profile")
-    return <Profile user={user} refresh={refresh} setToast={setToast} />;
+    return <Profile user={user} refresh={refresh} setToast={setToast} signOut={signOut} />;
   if (tab === "Company profile") return <CompanyProfile setToast={setToast} onComplete={() => { setMakerProfileReady(true); setTab("Find projects"); }} />;
   if (tab === "Plans") return <Plans setToast={setToast} />;
   if (tab === "Billing") return <Billing user={user} />;

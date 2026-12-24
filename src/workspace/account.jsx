@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Check } from "lucide-react";
+import { AlertTriangle, Check, ShieldCheck, Trash2 } from "lucide-react";
 import { api, problem } from "../lib/api.js";
 import { Button, Field } from "../components/ui.jsx";
 import { FormSkeleton } from "../components/Skeletons.jsx";
 
-function Profile({ user, refresh, setToast }) {
+function Profile({ user, refresh, setToast, signOut }) {
   const [v, setV] = useState({
       name: user.name || "",
       phone: user.phone || "",
@@ -108,8 +108,45 @@ function Profile({ user, refresh, setToast }) {
           </small>
         </article>
       )}
+      <DeleteAccountPanel signOut={signOut} />
     </section>
   );
+}
+
+function DeleteAccountPanel({ signOut }) {
+  const [password, setPassword] = useState("");
+  const [otp, setOtp] = useState("");
+  const [sent, setSent] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const sendCode = async () => {
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const { data } = await api.post("/auth/account-deletion/send-otp/", { password });
+      setSent(true); setMessage(data.message || "A code was sent to your account phone number.");
+    } catch (e) { setError(problem(e)); }
+    finally { setBusy(false); }
+  };
+  const removeAccount = async () => {
+    if (!window.confirm("Permanently delete your MachMate account and its associated projects, quotations, profile and billing records? This cannot be undone.")) return;
+    setBusy(true); setError("");
+    try {
+      await api.post("/auth/account-deletion/", { password, otp });
+      await signOut();
+    } catch (e) { setError(problem(e)); setBusy(false); }
+  };
+  return <article className="delete-account-card">
+    <div className="delete-account-heading"><span><AlertTriangle size={18}/></span><div><h3>Delete account</h3><p>Permanently remove your account and records connected to it.</p></div></div>
+    <div className="delete-account-details"><ShieldCheck size={16}/><span>To confirm, enter your password and request a one-time code to your account phone. Any active recurring plan will be cancelled before deletion.</span></div>
+    <Field label="Current password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" />
+    {!sent ? <button className="button button-outline delete-send-code" type="button" disabled={busy || !password} onClick={sendCode}>{busy ? "Sending code…" : "Send deletion code"}</button> : <>
+      <Field label="Phone verification code" inputMode="numeric" maxLength={6} value={otp} onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+      <div className="delete-account-actions"><button className="button button-outline" type="button" disabled={busy} onClick={sendCode}>{busy ? "Sending…" : "Send a new code"}</button><button className="button delete-account-confirm" type="button" disabled={busy || !password || otp.length !== 6} onClick={removeAccount}><Trash2 size={15}/>{busy ? "Deleting…" : "Permanently delete account"}</button></div>
+    </>}
+    {message && <p className="delete-account-message">{message}</p>}
+    {error && <div className="notice notice-error">{error}</div>}
+  </article>;
 }
 
 const specializations = [
